@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, intl
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install PHP dependencies
+        run: .github/scripts/step.sh "composer install" composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/database.sqlite
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Type check
+        run: .github/scripts/step.sh "TypeScript" npm run types:check
+
+      - name: Build assets
+        run: .github/scripts/step.sh "Vite build" npm run build
+
+      - name: Code style (Pint)
+        run: .github/scripts/step.sh "Pint" vendor/bin/pint --test -v
+
+      - name: Migrate and seed demo data
+        run: .github/scripts/step.sh "Seeder" php artisan migrate:fresh --seed --force
+
+      - name: Run tests
+        run: .github/scripts/step.sh "PHPUnit" php artisan test
